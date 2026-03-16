@@ -1,10 +1,14 @@
 # Module: PAN-OS CIS Benchmark (`panos.cis_benchmark`)
 
 Assesses a Palo Alto Networks firewall configuration against the
-[CIS Palo Alto Firewall Benchmark](https://www.cisecurity.org/benchmark/palo_alto_networks).
+**CIS Palo Alto Firewall 11 Benchmark v1.2.0** (October 2025).
 
 Works entirely from a configuration export (XML file). No live connection to
 the firewall is required.
+
+> **Benchmark source:** CIS Palo Alto Firewall 11 Benchmark v1.2.0, 79 controls
+> across 8 sections. The benchmark YAML definition lives at
+> `benchmarks/cis/cis_palo_alto_fw11_v1.2.0.yaml`.
 
 ---
 
@@ -12,26 +16,26 @@ the firewall is required.
 
 ```
 running-config.xml
-      │
-      ▼
- PANOSConfig          ← parser reads and structures the XML
-      │
-      ▼
- CIS check functions  ← each function tests one control, returns Finding or None
-      │
-      ▼
- list[Finding]        ← structured results with severity, evidence, remediation
+      |
+      v
+ PANOSConfig          <- parser reads and structures the XML
+      |
+      v
+ CIS check functions  <- each function tests one control, returns Finding or None
+      |
+      v
+ list[Finding]        <- structured results with severity, evidence, remediation
 ```
 
 The parser and the checks are intentionally separate. If you want to inspect
-config data without running checks — for scripting, debugging, or building your
-own rules — use the parser directly.
+config data without running checks -- for scripting, debugging, or building your
+own rules -- use the parser directly.
 
 ---
 
 ## Prerequisites
 
-- Python ≥ 3.11
+- Python >= 3.11
 - A PAN-OS running configuration export (`running-config.xml`)
 - OpenWatcher installed: `pip install -e ".[dev]"` from the repo root
 
@@ -42,7 +46,7 @@ for step-by-step instructions on getting the config file from your firewall.
 
 ## Quickstart
 
-### Run the CIS benchmark (Phase 1 CLI — coming soon)
+### Run the CIS benchmark (Phase 1 CLI -- coming soon)
 
 ```bash
 openwatcher run \
@@ -128,7 +132,7 @@ All methods are on `PANOSConfig`. Instantiate with `PANOSConfig.from_file(path)`
 | `dns_servers()` | `DNSServers` | Primary and secondary DNS server addresses |
 | `syslog_servers()` | `list[SyslogServer]` | All configured syslog destinations |
 
-`ManagementServices` fields — all `Optional[bool]`, `None` means not explicitly configured:
+`ManagementServices` fields -- all `Optional[bool]`, `None` means not explicitly configured:
 
 | Field | What `True` means |
 |---|---|
@@ -139,10 +143,6 @@ All methods are on `PANOSConfig`. Instantiate with `PANOSConfig.from_file(path)`
 | `snmp_disabled` | SNMP is off |
 | `icmp_disabled` | ICMP to mgmt interface is off |
 
-> `None` vs `False` matters: PAN-OS may simply omit a `<disable-X>no</disable-X>` element
-> when a service is enabled by default. `None` means the element was absent — treat it
-> as **enabled** in your checks.
-
 ### Authentication
 
 | Method | Returns | Description |
@@ -150,12 +150,12 @@ All methods are on `PANOSConfig`. Instantiate with `PANOSConfig.from_file(path)`
 | `password_complexity()` | `PasswordComplexity` | All complexity policy fields |
 | `administrators()` | `list[Administrator]` | Every admin account with role and auth profile |
 
-`PasswordComplexity` fields (all `Optional` — `None` means not configured):
+`PasswordComplexity` fields (all `Optional` -- `None` means not configured):
 
 | Field | Type | CIS relevance |
 |---|---|---|
 | `enabled` | `bool` | Complexity enforcement is on |
-| `minimum_length` | `int` | CIS requires ≥ 8 (recommended ≥ 12) |
+| `minimum_length` | `int` | CIS requires >= 12 |
 | `minimum_uppercase` | `int` | At least 1 uppercase |
 | `minimum_lowercase` | `int` | At least 1 lowercase |
 | `minimum_numeric` | `int` | At least 1 digit |
@@ -163,15 +163,6 @@ All methods are on `PANOSConfig`. Instantiate with `PANOSConfig.from_file(path)`
 | `block_repeated_characters` | `int` | Blocks runs of the same character |
 | `password_history_count` | `int` | Prevents password reuse |
 | `block_username_inclusion` | `bool` | Password cannot contain username |
-
-`Administrator` fields:
-
-| Field | Type | Description |
-|---|---|---|
-| `name` | `str` | Admin account name |
-| `role` | `str` | `superuser`, `superreader`, `devicereader`, custom role name |
-| `auth_profile` | `str` | Named auth profile (empty = local password only) |
-| `has_password_hash` | `bool` | `True` if a local password hash exists in config |
 
 ### Security Policy
 
@@ -195,22 +186,9 @@ All methods are on `PANOSConfig`. Instantiate with `PANOSConfig.from_file(path)`
 | `profile_setting` | `ProfileSetting` | Attached security profiles |
 | `is_any_any` | `bool` (property) | `True` if active rule allows any/any/any/any |
 
-`ProfileSetting` fields:
-
-| Field | Type | Description |
-|---|---|---|
-| `group` | `str` | Profile group name (if rule uses a group) |
-| `antivirus` | `str` | Antivirus profile name |
-| `antispyware` | `str` | Anti-Spyware profile name |
-| `vulnerability` | `str` | Vulnerability Protection profile name |
-| `url_filtering` | `str` | URL Filtering profile name |
-| `wildfire` | `str` | WildFire Analysis profile name |
-| `has_any_profile` | `bool` (property) | `True` if any profile or group is attached |
-
 ### Security Profiles
 
 All profile methods accept an optional `vsys` argument (default `"vsys1"`).
-Profiles are checked at vsys scope first, then shared scope.
 
 | Method | Returns | Description |
 |---|---|---|
@@ -219,68 +197,248 @@ Profiles are checked at vsys scope first, then shared scope.
 | `wildfire_profiles(vsys)` | `list[WildfireProfile]` | WildFire Analysis profiles with analysis type |
 | `url_filtering_profiles(vsys)` | `list[URLFilteringProfile]` | URL Filtering profiles with blocked categories |
 
-`AntispywareProfile` fields:
+---
 
-| Field | Type | Description |
-|---|---|---|
-| `name` | `str` | Profile name |
-| `sinkholing_enabled` | `bool` | DNS sinkholing is configured |
-| `sinkhole_ipv4` | `str` | IPv4 sinkhole address |
-| `sinkhole_ipv6` | `str` | IPv6 sinkhole address |
+## CIS Palo Alto Firewall 11 Benchmark v1.2.0 -- Complete Controls Table
+
+**79 controls** across 8 sections. 62 Automated, 17 Manual.
+
+Assessment status key:
+- **A** = Automated (can be fully validated from config export)
+- **M** = Manual (requires human verification or runtime state)
+
+Config-assessable key:
+- **Yes** = Can be checked from XML config export alone
+- **Partial** = Some aspects assessable from config, but full check needs runtime state
+- **No** = Requires live access, external system verification, or runtime state
+
+### Section 1 -- Device Setup (26 controls)
+
+#### 1.1 General Settings
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 1.1.1.1 | Syslog logging should be configured | L1 | A | Yes |
+| 1.1.1.2 | SNMPv3 traps should be configured | L2 | A | Yes |
+| 1.1.2 | Ensure 'Login Banner' is set | L1 | A | Yes |
+| 1.1.3 | Ensure 'Enable Log on High DP Load' is enabled | L1 | A | Yes |
+
+#### 1.2 Management Interface Settings
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 1.2.1 | Ensure 'Permitted IP Addresses' is set to those necessary for device management | L1 | M | Partial |
+| 1.2.2 | Ensure 'Permitted IP Addresses' is set for all management profiles where SSH, HTTPS, or SNMP is enabled | L1 | M | Partial |
+| 1.2.3 | Ensure HTTP and Telnet options are disabled for the management interface | L1 | A | Yes |
+| 1.2.4 | Ensure HTTP and Telnet options are disabled for all management profiles | L1 | M | Yes |
+| 1.2.5 | Ensure valid certificate is set for browser-based administrator interface | L2 | M | Partial |
+
+#### 1.3 Minimum Password Requirements
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 1.3.1 | Ensure 'Minimum Password Complexity' is enabled | L1 | A | Yes |
+| 1.3.2 | Ensure 'Minimum Length' is greater than or equal to 12 | L1 | A | Yes |
+| 1.3.3 | Ensure 'Minimum Uppercase Letters' is greater than or equal to 1 | L1 | A | Yes |
+| 1.3.4 | Ensure 'Minimum Lowercase Letters' is greater than or equal to 1 | L1 | A | Yes |
+| 1.3.5 | Ensure 'Minimum Numeric Letters' is greater than or equal to 1 | L1 | A | Yes |
+| 1.3.6 | Ensure 'Minimum Special Characters' is greater than or equal to 1 | L1 | A | Yes |
+| 1.3.7 | Ensure 'Required Password Change Period' is less than or equal to 90 days | L1 | A | Yes |
+| 1.3.8 | Ensure 'New Password Differs By Characters' is greater than or equal to 3 | L1 | A | Yes |
+| 1.3.9 | Ensure 'Prevent Password Reuse Limit' is set to 24 or more passwords | L1 | A | Yes |
+| 1.3.10 | Ensure 'Password Profiles' do not exist | L1 | A | Yes |
+
+#### 1.4 Authentication Settings (for Device Mgmt)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 1.4.1 | Ensure 'Idle timeout' is less than or equal to 10 minutes for device management | L1 | A | Yes |
+| 1.4.2 | Ensure 'Failed Attempts' and 'Lockout Time' for Authentication Profile are properly configured | L1 | A | Yes |
+
+#### 1.5 SNMP Polling Settings
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 1.5.1 | Ensure 'V3' is selected for SNMP polling | L1 | A | Yes |
+
+#### 1.6 Device Services Settings
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 1.6.1 | Ensure 'Verify Update Server Identity' is enabled | L1 | A | Yes |
+| 1.6.2 | Ensure redundant NTP servers are configured appropriately | L1 | A | Yes |
+| 1.6.3 | Ensure that the Certificate Securing Remote Access VPNs is Valid | L2 | M | Partial |
+
+#### 1.7 VPN Settings
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 1.7.1 | Enabling Post-Quantum (PQ) on IKEv2 VPNs | L2 | M | Partial |
+
+### Section 2 -- User Identification (8 controls)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 2.1 | Ensure that IP addresses are mapped to usernames | L2 | A | Partial |
+| 2.2 | Ensure that WMI probing is disabled | L2 | A | Yes |
+| 2.3 | Ensure that User-ID is only enabled for internal trusted interfaces | L1 | A | Yes |
+| 2.4 | Ensure that 'Include/Exclude Networks' is used if User-ID is enabled | L1 | A | Yes |
+| 2.5 | Ensure that the User-ID Agent has minimal permissions if User-ID is enabled | L1 | M | No |
+| 2.6 | Ensure that the User-ID service account does not have interactive logon rights | L1 | A | No |
+| 2.7 | Ensure remote access capabilities for the User-ID service account are forbidden | L1 | M | No |
+| 2.8 | Ensure that security policies restrict User-ID Agent traffic from crossing into untrusted zones | L1 | A | Yes |
+
+### Section 3 -- High Availability (3 controls)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 3.1 | Ensure a fully-synchronized High Availability peer is configured | L1 | A | Yes |
+| 3.2 | Ensure 'High Availability' requires Link Monitoring and/or Path Monitoring | L1 | A | Yes |
+| 3.3 | Ensure 'Passive Link State' and 'Preemptive' are configured appropriately | L1 | A | Yes |
+
+### Section 4 -- Dynamic Updates (2 controls)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 4.1 | Ensure 'Antivirus Update Schedule' is set to download and install updates hourly | L1 | A | Yes |
+| 4.2 | Ensure 'Applications and Threats Update Schedule' is set to download and install updates at daily or shorter intervals | L1 | A | Yes |
+
+### Section 5 -- WildFire (8 controls)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 5.1 | Ensure that WildFire file size upload limits are maximized | L1 | A | Yes |
+| 5.2 | Ensure a WildFire Analysis profile is enabled for all security policies | L1 | A | Yes |
+| 5.3 | Ensure forwarding of decrypted content to WildFire is enabled | L1 | A | Yes |
+| 5.4 | Ensure all WildFire session information settings are enabled | L1 | A | Yes |
+| 5.5 | Ensure alerts are enabled for malicious files detected by WildFire | L1 | A | Yes |
+| 5.6 | Ensure 'WildFire Update Schedule' is set to download and install updates in real-time | L1 | A | Yes |
+| 5.7 | Choosing WildFire public cloud region | L2 | M | Yes |
+| 5.8 | Ensure that 'Inline Cloud Analysis' on WildFire profiles is enabled | L1 | M | Yes |
+
+### Section 6 -- Security Profiles (25 controls)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 6.1 | Ensure that antivirus profiles are set to reset-both on all decoders except 'imap' and 'pop3' | L1 | A | Yes |
+| 6.2 | Ensure a secure antivirus profile is applied to all relevant security policies | L1 | M | Yes |
+| 6.3 | Ensure an anti-spyware profile is configured to block on specified spyware severity levels, categories, and threats | L1 | A | Yes |
+| 6.4 | Ensure DNS sinkholing is configured on all anti-spyware profiles in use | L1 | A | Yes |
+| 6.5 | Ensure a secure anti-spyware profile is applied to all security policies permitting traffic to the Internet | L1 | A | Yes |
+| 6.6 | Ensure a Vulnerability Protection Profile is set to block attacks against critical and high vulnerabilities | L1 | A | Yes |
+| 6.7 | Ensure a secure Vulnerability Protection Profile is applied to all security rules allowing traffic | L1 | A | Yes |
+| 6.8 | Ensure that PAN-DB URL Filtering is used | L1 | A | Partial |
+| 6.9 | Ensure that URL Filtering uses the action of "block" or "override" on the URL categories | L1 | A | Yes |
+| 6.10 | Ensure that access to every URL is logged | L1 | A | Yes |
+| 6.11 | Ensure all HTTP Header Logging options are enabled | L1 | A | Yes |
+| 6.12 | Ensure secure URL filtering is enabled for all security policies allowing traffic to the Internet | L1 | A | Yes |
+| 6.13 | Ensure alerting after a threshold of credit card or Social Security numbers is detected is enabled | L1 | A | Yes |
+| 6.14 | Ensure a secure Data Filtering profile is applied to all security policies allowing traffic to or from the Internet | L1 | A | Yes |
+| 6.15 | Ensure that a Zone Protection Profile with an enabled SYN Flood Action of SYN Cookies is attached to all untrusted zones | L1 | A | Yes |
+| 6.16 | Ensure that a Zone Protection Profile with tuned Flood Protection settings enabled for all flood types is attached to all untrusted zones | L2 | A | Yes |
+| 6.17 | Ensure that all zones have Zone Protection Profiles with all Reconnaissance Protection settings enabled, tuned, and set to appropriate actions | L1 | A | Yes |
+| 6.18 | Ensure all zones have Zone Protection Profiles that drop specially crafted packets | L1 | A | Yes |
+| 6.19 | Ensure that User Credential Submission uses the action of "block" or "continue" on the URL categories | L1 | A | Yes |
+| 6.20 | Ensure that 'WildFire Inline ML Action' on antivirus profiles are set to reset-both on all decoders except 'imap' and 'pop3' | L1 | M | Yes |
+| 6.21 | Ensure that 'WildFire Inline ML' on antivirus profiles are set to enable for all file types | L1 | A | Yes |
+| 6.22 | Ensure that 'Inline Cloud Analysis' on Vulnerability Protection profiles are enabled if 'Advanced Threat Prevention' is available | L1 | A | Yes |
+| 6.23 | Ensure that 'Cloud Inline Categorization' on URL Filtering profiles are enabled if 'Advanced Threat Prevention' is available | L1 | A | Yes |
+| 6.24 | Ensure that 'Inline Cloud Analysis' on Anti-Spyware profiles are enabled if 'Advanced Threat Prevention' is available | L1 | M | Yes |
+| 6.25 | Ensure that 'DNS Policies' is configured on Anti-Spyware profiles if 'DNS Security' license is available | L1 | M | Yes |
+
+### Section 7 -- Security Policies (4 controls)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 7.1 | Ensure application security policies exist when allowing traffic from an untrusted zone to a more trusted zone | L2 | A | Yes |
+| 7.2 | Ensure 'Service setting of ANY' in a security policy allowing traffic does not exist | L1 | A | Yes |
+| 7.3 | Ensure 'Security Policy' denying any/all traffic to/from IP addresses on Trusted Threat Intelligence Sources Exists | L1 | A | Yes |
+| 7.4 | Ensure that logging is enabled on built-in default security policies | L1 | M | Yes |
+
+### Section 8 -- Decryption (3 controls)
+
+| CIS ID | Title | Level | A/M | Config-Assessable |
+|---|---|---|---|---|
+| 8.1 | Ensure 'SSL Forward Proxy Policy' for traffic destined to the Internet is configured | L1 | A | Yes |
+| 8.2 | Ensure 'SSL Inbound Inspection' is required for all untrusted traffic destined for servers using SSL or TLS | L1 | M | Yes |
+| 8.3 | Ensure that the Certificate used for Decryption is Trusted | L2 | M | Partial |
 
 ---
 
-## CIS Benchmark Controls
+## Controls Not Assessable From Config Export Alone
 
-The following CIS controls are implemented (or planned) in this module.
-Controls marked **✓** are available in the current release.
+The following controls require access to external systems (e.g., Active Directory)
+or runtime state that is not present in the XML configuration export:
 
-### Section 1 — Management Plane
+| CIS ID | Title | Reason |
+|---|---|---|
+| 2.5 | User-ID Agent has minimal permissions | Requires AD group membership verification |
+| 2.6 | User-ID service account no interactive logon | Requires AD Group Policy / Managed Service Account verification |
+| 2.7 | User-ID service account remote access forbidden | Requires AD and VPN/remote access system verification |
 
-| Control | Title | Severity | Status |
-|---|---|---|---|
-| 1.1 | Ensure HTTP is disabled on the management interface | High | Planned |
-| 1.2 | Ensure Telnet is disabled on the management interface | High | Planned |
-| 1.3 | Ensure SSH is the only enabled management protocol | Medium | Planned |
-| 1.4 | Ensure a login banner is configured | Low | Planned |
-| 1.5 | Ensure session idle timeout is 10 minutes or less | Medium | Planned |
-| 1.6 | Ensure admin lockout is configured (≤5 attempts) | High | Planned |
-| 1.7 | Ensure at least two NTP servers are configured | Medium | Planned |
-| 1.8 | Ensure syslog logging is configured | High | Planned |
+All other controls (76 of 79) are fully or partially assessable from the XML
+config export.
 
-### Section 2 — Authentication
+---
 
-| Control | Title | Severity | Status |
-|---|---|---|---|
-| 2.1 | Ensure password complexity is enabled | High | Planned |
-| 2.2 | Ensure minimum password length is at least 12 characters | Medium | Planned |
-| 2.3 | Ensure password history is enforced | Medium | Planned |
-| 2.4 | Ensure admin accounts use an authentication profile | Medium | Planned |
-| 2.5 | Ensure the default "admin" account is not used | High | Planned |
+## Parser Coverage by CIS Section
 
-### Section 3 — Logging and Monitoring
+The following table shows which parser methods map to which CIS sections,
+and identifies gaps where new parser accessors are needed.
 
-| Control | Title | Severity | Status |
-|---|---|---|---|
-| 3.1 | Ensure a syslog server is configured | High | Planned |
-| 3.2 | Ensure security rules have a log forwarding profile | Medium | Planned |
+| CIS Section | Parser Method(s) Available | Gaps / New Accessors Needed |
+|---|---|---|
+| 1.1 General (syslog, SNMP, banner, DP load) | `syslog_servers()`, `login_banner`, `management_services()` | SNMP trap profiles, log-on-high-dp-load setting, SNMP server profiles |
+| 1.2 Management Interface | `management_services()` | Permitted IP addresses, interface management profiles, SSL/TLS service profile |
+| 1.3 Password Requirements | `password_complexity()` | Password change period, password differ count, password reuse limit, password profiles |
+| 1.4 Authentication Settings | `idle_timeout`, `admin_lockout()` | Authentication profile failed attempts/lockout (in profile, not global) |
+| 1.5 SNMP Polling | -- | SNMP setup version (V2c vs V3) |
+| 1.6 Device Services | `ntp_servers()` | Verify Update Server Identity, VPN certificate validation |
+| 1.7 VPN Settings | -- | IKE gateway PQ PPK settings |
+| 2.x User Identification | -- | User-ID agent config, WMI probing, zone User-ID enable, include/exclude networks |
+| 3.x High Availability | -- | HA peer config, link/path monitoring, passive link state, preemptive |
+| 4.x Dynamic Updates | -- | Update schedule (AV, App+Threats) |
+| 5.x WildFire | `wildfire_profiles()` | WildFire general settings (file sizes, session info), update schedule, decrypted content forwarding, log forwarding for WF alerts |
+| 6.x Security Profiles | `antispyware_profiles()`, `vulnerability_profiles()`, `url_filtering_profiles()`, `wildfire_profiles()` | AV profile decoder actions, anti-spyware signature policies, zone protection profiles, data filtering profiles, credential submission settings, inline ML/cloud analysis settings |
+| 7.x Security Policies | `security_rules()` | Application-specific rule validation, service=ANY detection, threat intel EDL rules, default policy logging |
+| 8.x Decryption | -- | Decryption policy rules, SSL/TLS profiles, certificate trust chain |
 
-### Section 4 — Threat Prevention
+---
 
-| Control | Title | Severity | Status |
-|---|---|---|---|
-| 4.1 | Ensure Vulnerability Protection profile is applied to all allow rules | High | Planned |
-| 4.2 | Ensure Anti-Spyware profile is applied to all allow rules | High | Planned |
-| 4.3 | Ensure DNS sinkholing is enabled in Anti-Spyware profiles | Medium | Planned |
-| 4.4 | Ensure WildFire analysis is set to public-cloud or private-cloud | High | Planned |
-| 4.5 | Ensure URL Filtering profile is applied to outbound rules | Medium | Planned |
+## Implementation Priority
 
-### Section 5 — Network Security
+Based on config-assessability and security impact, the recommended
+implementation order for check functions is:
 
-| Control | Title | Severity | Status |
-|---|---|---|---|
-| 5.1 | Ensure no active any/any/allow rules exist | Critical | Planned |
-| 5.2 | Ensure security rules without a profile are reviewed | Medium | Planned |
+**Tier 1 -- High impact, fully assessable from config (implement first):**
+- 1.2.3 HTTP/Telnet disabled on management interface
+- 1.3.1-1.3.10 All password complexity controls
+- 1.4.1 Idle timeout
+- 1.4.2 Failed attempts / lockout
+- 1.1.2 Login banner
+- 7.2 No service=ANY on allow rules
+- 6.1 Antivirus profile decoder actions
+- 6.4 DNS sinkholing
+- 6.6-6.7 Vulnerability Protection profiles
+
+**Tier 2 -- Important, assessable from config:**
+- 1.1.1.1 Syslog logging configured
+- 1.6.2 Redundant NTP servers
+- 4.1-4.2 Dynamic update schedules
+- 5.1-5.6 WildFire settings
+- 6.3 Anti-spyware blocking config
+- 6.9-6.12 URL filtering controls
+- 6.15-6.18 Zone protection profiles
+- 7.3 Threat intelligence EDL deny rules
+- 8.1 SSL Forward Proxy policy
+
+**Tier 3 -- Assessable but lower priority or L2:**
+- 1.1.1.2 SNMPv3 traps
+- 1.5.1 SNMP V3 polling
+- 2.x User-ID controls (config-assessable ones)
+- 3.x HA controls
+- 6.13-6.14 Data filtering
+- 6.19-6.25 Advanced threat prevention / inline ML controls
 
 ---
 
@@ -290,7 +448,7 @@ Controls marked **✓** are available in the current release.
 |---|---|
 | `PANOSConfigError` | File not found, invalid XML, or missing `<config>` root |
 
-The parser degrades gracefully on missing config elements — methods return
+The parser degrades gracefully on missing config elements -- methods return
 empty strings, empty lists, or `None` rather than raising. This handles
 partially configured or minimally provisioned devices without crashing.
 

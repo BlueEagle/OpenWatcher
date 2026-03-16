@@ -166,6 +166,134 @@ class URLFilteringProfile:
     name: str
     blocked_categories: list[str] = field(default_factory=list)
     allowed_categories: list[str] = field(default_factory=list)
+    log_container_page_only: Optional[bool] = None
+    log_http_hdr_user_agent: Optional[bool] = None
+    log_http_hdr_referer: Optional[bool] = None
+    log_http_hdr_xff: Optional[bool] = None
+    credential_enforcement_mode: str = ""  # "disabled", "ip-user", "domain-credentials", "group-mapping"
+
+
+@dataclass
+class AntivirusProfile:
+    name: str
+    decoders: list[dict] = field(default_factory=list)  # {name, action, wildfire_action}
+    mlav_enabled: bool = False  # WildFire Inline ML
+    mlav_models: list[dict] = field(default_factory=list)  # {model, action}
+
+
+@dataclass
+class DataFilteringProfile:
+    name: str
+    rules: list[dict] = field(default_factory=list)  # {name, data_pattern, alert_threshold, block_threshold}
+
+
+@dataclass
+class ZoneProtectionProfile:
+    name: str
+    # Flood protection
+    syn_flood_enabled: bool = False
+    syn_flood_action: str = ""  # "red", "syn-cookies"
+    syn_flood_alert: Optional[int] = None
+    syn_flood_activate: Optional[int] = None
+    syn_flood_maximal: Optional[int] = None
+    udp_flood_enabled: bool = False
+    icmp_flood_enabled: bool = False
+    icmpv6_flood_enabled: bool = False
+    other_flood_enabled: bool = False
+    # Reconnaissance protection
+    tcp_port_scan_enabled: bool = False
+    tcp_port_scan_action: str = ""
+    host_sweep_enabled: bool = False
+    host_sweep_action: str = ""
+    udp_port_scan_enabled: bool = False
+    udp_port_scan_action: str = ""
+    # Packet-based attack protection
+    spoofed_ip_drop: bool = False
+    mismatched_overlap_drop: bool = False
+    strict_source_routing_drop: bool = False
+    loose_source_routing_drop: bool = False
+    malformed_drop: bool = False
+
+
+@dataclass
+class HAConfig:
+    enabled: bool = False
+    mode: str = ""  # "active-passive", "active-active"
+    peer_ip: str = ""
+    session_sync_enabled: bool = False
+    link_monitoring_enabled: bool = False
+    path_monitoring_enabled: bool = False
+    passive_link_state: str = ""  # "auto", "shutdown"
+    preemptive: bool = False
+
+
+@dataclass
+class UpdateSchedule:
+    update_type: str  # "anti-virus", "threats", "wildfire"
+    action: str = ""  # "download-and-install", "download-only"
+    recurrence: str = ""  # "hourly", "daily", "weekly", "real-time", "every-30-mins"
+
+
+@dataclass
+class InterfaceManagementProfile:
+    name: str
+    http_enabled: bool = False
+    https_enabled: bool = False
+    ssh_enabled: bool = False
+    telnet_enabled: bool = False
+    snmp_enabled: bool = False
+    userid_enabled: bool = False
+    permitted_ips: list[str] = field(default_factory=list)
+
+
+@dataclass
+class DecryptionRule:
+    name: str
+    disabled: bool = False
+    ssl_forward_proxy: bool = False
+    ssl_inbound_inspection: bool = False
+    from_zones: list[str] = field(default_factory=list)
+    to_zones: list[str] = field(default_factory=list)
+    sources: list[str] = field(default_factory=list)
+    destinations: list[str] = field(default_factory=list)
+    action: str = ""  # "decrypt", "no-decrypt"
+
+
+@dataclass
+class SNMPTrapProfile:
+    name: str
+    version: str = ""  # "V2c", "V3"
+    servers: list[dict] = field(default_factory=list)
+
+
+@dataclass
+class WildFireSettings:
+    """Global WildFire settings from Device > Setup > WildFire."""
+    file_size_limits: dict[str, int] = field(default_factory=dict)
+    report_benign_file: bool = False
+    report_grayware_file: bool = False
+    # Session information settings
+    session_info_source_ip: bool = True
+    session_info_source_port: bool = True
+    session_info_dest_ip: bool = True
+    session_info_dest_port: bool = True
+    session_info_vsys: bool = True
+    session_info_application: bool = True
+    session_info_user: bool = True
+    session_info_url: bool = True
+    session_info_filename: bool = True
+    session_info_email_sender: bool = True
+    session_info_email_recipient: bool = True
+    session_info_email_subject: bool = True
+    public_cloud_server: str = ""
+    allow_forward_decrypted_content: Optional[bool] = None
+
+
+@dataclass
+class UserIDConfig:
+    enabled_zones: list[str] = field(default_factory=list)
+    wmi_probing_enabled: Optional[bool] = None
+    include_exclude_networks: list[dict] = field(default_factory=list)  # {name, discovery, network}
 
 
 # ---------------------------------------------------------------------------
@@ -566,6 +694,451 @@ class PANOSConfig:
                 allowed_categories=self._members(entry.find("allow")),
             ))
         return profiles
+
+    # ------------------------------------------------------------------
+    # Antivirus profiles
+    # ------------------------------------------------------------------
+
+    def antivirus_profiles(self, vsys: str = "vsys1") -> list[AntivirusProfile]:
+        profiles: list[AntivirusProfile] = []
+        for entry in self._profile_entries("virus", vsys):
+            name = entry.get("name", "")
+            decoders: list[dict] = []
+            for dec in entry.findall("./decoders/entry"):
+                dec_name = dec.get("name", "")
+                action_el = dec.find("action")
+                wf_action_el = dec.find("wildfire-action")
+                decoders.append({
+                    "name": dec_name,
+                    "action": action_el.text.strip() if action_el is not None and action_el.text else "default",
+                    "wildfire_action": wf_action_el.text.strip() if wf_action_el is not None and wf_action_el.text else "default",
+                })
+            mlav_el = entry.find("./mlav-engine-filebased-enabled")
+            mlav_models: list[dict] = []
+            for m in (mlav_el or []):
+                mlav_models.append({
+                    "model": m.get("name", ""),
+                    "action": m.findtext("mlav-policy", default=""),
+                })
+            mlav_enabled = bool(mlav_models) or (
+                entry.find("./mlav-category-exception") is not None
+            )
+            profiles.append(AntivirusProfile(
+                name=name, decoders=decoders,
+                mlav_enabled=mlav_enabled, mlav_models=mlav_models,
+            ))
+        return profiles
+
+    # ------------------------------------------------------------------
+    # Data filtering profiles
+    # ------------------------------------------------------------------
+
+    def data_filtering_profiles(self, vsys: str = "vsys1") -> list[DataFilteringProfile]:
+        profiles: list[DataFilteringProfile] = []
+        for entry in self._profile_entries("data-filtering", vsys):
+            name = entry.get("name", "")
+            rules: list[dict] = []
+            for r in entry.findall("./rules/entry"):
+                rules.append({
+                    "name": r.get("name", ""),
+                    "alert_threshold": r.findtext("alert-threshold", default="0"),
+                    "block_threshold": r.findtext("block-threshold", default="0"),
+                })
+            profiles.append(DataFilteringProfile(name=name, rules=rules))
+        return profiles
+
+    # ------------------------------------------------------------------
+    # Zone protection profiles
+    # ------------------------------------------------------------------
+
+    def zone_protection_profiles(self) -> list[ZoneProtectionProfile]:
+        profiles: list[ZoneProtectionProfile] = []
+        base_paths = [
+            "./network/profiles/zone-protection-profile/entry",
+        ]
+        # Check under device entry and shared
+        for bp in base_paths:
+            for entry in self._device.findall(bp):
+                profiles.append(self._parse_zone_protection(entry))
+        for entry in self._root.findall("./shared/profiles/zone-protection-profile/entry"):
+            profiles.append(self._parse_zone_protection(entry))
+        return profiles
+
+    def _parse_zone_protection(self, entry: ET.Element) -> ZoneProtectionProfile:
+        name = entry.get("name", "")
+        flood = entry.find("./flood-protection")
+        recon = entry.find("./scan-white-list") or entry.find("./reconnaissance-protection")
+        pba = entry.find("./packet-based-attack-protection")
+
+        zp = ZoneProtectionProfile(name=name)
+
+        if flood is not None:
+            syn = flood.find("syn")
+            if syn is not None:
+                en = syn.find("enable")
+                zp.syn_flood_enabled = en is not None and en.text and en.text.strip() == "yes"
+                act = syn.find("action/syn-cookies")
+                if act is not None:
+                    zp.syn_flood_action = "syn-cookies"
+                else:
+                    red = syn.find("action/red")
+                    if red is not None:
+                        zp.syn_flood_action = "red"
+                zp.syn_flood_alert = self._int_from_el(syn.find("alert-rate"))
+                zp.syn_flood_activate = self._int_from_el(syn.find("activate-rate"))
+                zp.syn_flood_maximal = self._int_from_el(syn.find("maximal-rate"))
+            udp = flood.find("udp")
+            if udp is not None:
+                en = udp.find("enable")
+                zp.udp_flood_enabled = en is not None and en.text and en.text.strip() == "yes"
+            icmp = flood.find("icmp")
+            if icmp is not None:
+                en = icmp.find("enable")
+                zp.icmp_flood_enabled = en is not None and en.text and en.text.strip() == "yes"
+            icmpv6 = flood.find("icmpv6")
+            if icmpv6 is not None:
+                en = icmpv6.find("enable")
+                zp.icmpv6_flood_enabled = en is not None and en.text and en.text.strip() == "yes"
+            other = flood.find("other")
+            if other is not None:
+                en = other.find("enable")
+                zp.other_flood_enabled = en is not None and en.text and en.text.strip() == "yes"
+
+        # Reconnaissance protection - can be under different paths depending on PAN-OS version
+        recon_el = entry.find("./reconnaissance-protection")
+        if recon_el is None:
+            recon_el = entry.find("./scan")
+        if recon_el is not None:
+            for scan_type, attr_en, attr_act in [
+                ("tcp-port-scan", "tcp_port_scan_enabled", "tcp_port_scan_action"),
+                ("host-sweep", "host_sweep_enabled", "host_sweep_action"),
+                ("udp-port-scan", "udp_port_scan_enabled", "udp_port_scan_action"),
+            ]:
+                el = recon_el.find(scan_type)
+                if el is not None:
+                    en = el.find("enabled")
+                    setattr(zp, attr_en, en is not None and en.text and en.text.strip() == "yes")
+                    act = el.find("action")
+                    if act is not None:
+                        # Action can be a child element like <block-ip/>, <block/>, <alert/>
+                        children = list(act)
+                        if children:
+                            setattr(zp, attr_act, children[0].tag)
+                        elif act.text:
+                            setattr(zp, attr_act, act.text.strip())
+
+        if pba is not None:
+            tcp_drop = pba.find("tcp-drop")
+            ip_drop = pba.find("ip-drop")
+            if tcp_drop is not None:
+                sp = tcp_drop.find("spoofed-ip-address")
+                zp.spoofed_ip_drop = sp is not None and sp.text and sp.text.strip() == "yes"
+                mo = tcp_drop.find("mismatched-overlapping-tcp-segment")
+                zp.mismatched_overlap_drop = mo is not None and mo.text and mo.text.strip() == "yes"
+            if ip_drop is not None:
+                zp.strict_source_routing_drop = self._bool_from_el(ip_drop.find("strict-source-routing"))
+                zp.loose_source_routing_drop = self._bool_from_el(ip_drop.find("loose-source-routing"))
+                zp.malformed_drop = self._bool_from_el(ip_drop.find("malformed-option"))
+
+        return zp
+
+    def _int_from_el(self, el: Optional[ET.Element]) -> Optional[int]:
+        if el is None or not el.text:
+            return None
+        try:
+            return int(el.text.strip())
+        except ValueError:
+            return None
+
+    def _bool_from_el(self, el: Optional[ET.Element]) -> bool:
+        return el is not None and el.text is not None and el.text.strip() == "yes"
+
+    # ------------------------------------------------------------------
+    # Network zones (for zone protection profile assignment)
+    # ------------------------------------------------------------------
+
+    def zone_protection_assignments(self, vsys: str = "vsys1") -> dict[str, str]:
+        """Return {zone_name: zone_protection_profile_name} for all zones."""
+        assignments: dict[str, str] = {}
+        vsys_el = self._vsys_entry(vsys)
+        if vsys_el is None:
+            return assignments
+        for entry in vsys_el.findall("./zone/entry"):
+            name = entry.get("name", "")
+            zpp = entry.findtext("network/zone-protection-profile", default="")
+            assignments[name] = zpp
+        return assignments
+
+    # ------------------------------------------------------------------
+    # High Availability
+    # ------------------------------------------------------------------
+
+    def ha_config(self) -> HAConfig:
+        ha = HAConfig()
+        base = "./deviceconfig/high-availability"
+        ha_el = self._device.find(base)
+        if ha_el is None:
+            return ha
+        ha.enabled = True  # presence of HA config means it's configured
+        iface = ha_el.find("./interface/ha2")
+        if iface is not None:
+            sync = iface.find("session-synchronization/enabled")
+            ha.session_sync_enabled = sync is not None and sync.text and sync.text.strip() == "yes"
+        group = ha_el.find("./group")
+        if group is not None:
+            mode_el = group.find("mode")
+            if mode_el is not None:
+                children = list(mode_el)
+                if children:
+                    ha.mode = children[0].tag  # "active-passive" or "active-active"
+            peer = group.find("peer-ip")
+            if peer is not None and peer.text:
+                ha.peer_ip = peer.text.strip()
+            # Passive link state
+            pls = group.find("./mode/active-passive/passive-link-state")
+            if pls is not None and pls.text:
+                ha.passive_link_state = pls.text.strip()
+            # Preemptive
+            pre = group.find("./election-option/preemptive")
+            if pre is not None and pre.text:
+                ha.preemptive = pre.text.strip() == "yes"
+        # Link monitoring
+        lm = ha_el.find("./group/monitoring/link-monitoring")
+        if lm is not None:
+            en = lm.find("enabled")
+            ha.link_monitoring_enabled = en is not None and en.text and en.text.strip() == "yes"
+        # Path monitoring
+        pm = ha_el.find("./group/monitoring/path-monitoring")
+        if pm is not None:
+            en = pm.find("enabled")
+            ha.path_monitoring_enabled = en is not None and en.text and en.text.strip() == "yes"
+        return ha
+
+    # ------------------------------------------------------------------
+    # Dynamic update schedules
+    # ------------------------------------------------------------------
+
+    def update_schedules(self) -> list[UpdateSchedule]:
+        schedules: list[UpdateSchedule] = []
+        base = "./deviceconfig/system/update-schedule"
+        us_el = self._device.find(base)
+        if us_el is None:
+            return schedules
+        for update_type in ["anti-virus", "threats", "wildfire"]:
+            el = us_el.find(update_type)
+            if el is not None:
+                recurring = el.find("recurring")
+                action = ""
+                recurrence = ""
+                if recurring is not None:
+                    # Recurrence is determined by child tag: hourly, daily, weekly, real-time, every-30-mins
+                    for child in recurring:
+                        recurrence = child.tag
+                        act_el = child.find("action")
+                        if act_el is not None and act_el.text:
+                            action = act_el.text.strip()
+                        break
+                schedules.append(UpdateSchedule(
+                    update_type=update_type,
+                    action=action,
+                    recurrence=recurrence,
+                ))
+        return schedules
+
+    # ------------------------------------------------------------------
+    # Interface management profiles
+    # ------------------------------------------------------------------
+
+    def interface_management_profiles(self) -> list[InterfaceManagementProfile]:
+        profiles: list[InterfaceManagementProfile] = []
+        for entry in self._device.findall("./network/profiles/interface-management-profile/entry"):
+            name = entry.get("name", "")
+            profiles.append(InterfaceManagementProfile(
+                name=name,
+                http_enabled=self._bool_from_el(entry.find("http")),
+                https_enabled=self._bool_from_el(entry.find("https")),
+                ssh_enabled=self._bool_from_el(entry.find("ssh")),
+                telnet_enabled=self._bool_from_el(entry.find("telnet")),
+                snmp_enabled=self._bool_from_el(entry.find("snmp")),
+                userid_enabled=self._bool_from_el(entry.find("userid-service")),
+                permitted_ips=self._members(entry.find("permitted-ip")),
+            ))
+        return profiles
+
+    # ------------------------------------------------------------------
+    # SNMP trap server profiles
+    # ------------------------------------------------------------------
+
+    def snmp_trap_profiles(self) -> list[SNMPTrapProfile]:
+        profiles: list[SNMPTrapProfile] = []
+        for entry in self._device.findall("./deviceconfig/setting/management/snmp-trap-server-profile/entry"):
+            pass  # Older path
+        # Standard path
+        for entry in self._root.findall("./shared/server-profile/snmp-trap/entry"):
+            name = entry.get("name", "")
+            version_el = entry.find("version")
+            version = ""
+            if version_el is not None:
+                children = list(version_el)
+                if children:
+                    version = children[0].tag  # "v2c" or "v3"
+            servers: list[dict] = []
+            for s in entry.findall("./server/entry"):
+                servers.append({"name": s.get("name", ""), "manager": s.findtext("manager", default="")})
+            profiles.append(SNMPTrapProfile(name=name, version=version, servers=servers))
+        return profiles
+
+    # ------------------------------------------------------------------
+    # Decryption rules
+    # ------------------------------------------------------------------
+
+    def decryption_rules(self, vsys: str = "vsys1") -> list[DecryptionRule]:
+        vsys_el = self._vsys_entry(vsys)
+        if vsys_el is None:
+            return []
+        rules: list[DecryptionRule] = []
+        for entry in vsys_el.findall("./rulebase/decryption/rules/entry"):
+            name = entry.get("name", "")
+            disabled = entry.findtext("disabled", default="no").strip() == "yes"
+            action_el = entry.find("action")
+            action = action_el.text.strip() if action_el is not None and action_el.text else ""
+            type_el = entry.find("type")
+            ssl_fp = False
+            ssl_inbound = False
+            if type_el is not None:
+                if type_el.find("ssl-forward-proxy") is not None:
+                    ssl_fp = True
+                if type_el.find("ssl-inbound-inspection") is not None:
+                    ssl_inbound = True
+            rules.append(DecryptionRule(
+                name=name,
+                disabled=disabled,
+                ssl_forward_proxy=ssl_fp,
+                ssl_inbound_inspection=ssl_inbound,
+                from_zones=self._members(entry.find("from")),
+                to_zones=self._members(entry.find("to")),
+                sources=self._members(entry.find("source")),
+                destinations=self._members(entry.find("destination")),
+                action=action,
+            ))
+        return rules
+
+    # ------------------------------------------------------------------
+    # WildFire global settings
+    # ------------------------------------------------------------------
+
+    def wildfire_settings(self) -> WildFireSettings:
+        ws = WildFireSettings()
+        base = "./deviceconfig/setting/wildfire"
+        wf_el = self._device.find(base)
+        if wf_el is None:
+            return ws
+        # File size limits
+        for ft_el in wf_el.findall("./file-size-limit/entry"):
+            ft_name = ft_el.get("name", "")
+            size_el = ft_el.find("size-limit")
+            if size_el is not None and size_el.text:
+                try:
+                    ws.file_size_limits[ft_name] = int(size_el.text.strip())
+                except ValueError:
+                    pass
+        # Public cloud server
+        pc = wf_el.find("cloud-server")
+        if pc is not None and pc.text:
+            ws.public_cloud_server = pc.text.strip()
+        # Session info — check for disabled flags (all enabled by default)
+        si = wf_el.find("session-info-select")
+        if si is not None:
+            for attr in ["source-ip", "source-port", "destination-ip", "destination-port",
+                         "vsys", "application", "user", "url", "filename",
+                         "email-sender", "email-recipient", "email-subject"]:
+                el = si.find(f"disable-{attr}")
+                python_attr = "session_info_" + attr.replace("-", "_")
+                if el is not None and el.text and el.text.strip() == "yes":
+                    setattr(ws, python_attr, False)
+        # Allow forward decrypted content
+        afc = wf_el.find("allow-forward-decrypted-content")
+        if afc is not None and afc.text:
+            ws.allow_forward_decrypted_content = afc.text.strip() == "yes"
+        return ws
+
+    # ------------------------------------------------------------------
+    # User-ID configuration
+    # ------------------------------------------------------------------
+
+    def userid_config(self) -> UserIDConfig:
+        uid = UserIDConfig()
+        # WMI probing
+        wmi = self._device.find("./deviceconfig/setting/user-id-agent/wmi-probing/enabled")
+        if wmi is not None and wmi.text:
+            uid.wmi_probing_enabled = wmi.text.strip() == "yes"
+        # Include/Exclude networks
+        for entry in self._device.findall("./deviceconfig/setting/user-id-agent/include-exclude-network/entry"):
+            uid.include_exclude_networks.append({
+                "name": entry.get("name", ""),
+                "discovery": entry.findtext("discovery", default=""),
+                "network": entry.findtext("network-address", default=""),
+            })
+        return uid
+
+    # ------------------------------------------------------------------
+    # Log forwarding profiles (for WildFire alert checks)
+    # ------------------------------------------------------------------
+
+    def log_forwarding_profiles(self, vsys: str = "vsys1") -> list[dict]:
+        """Return log forwarding profile entries with their match-list config."""
+        vsys_el = self._vsys_entry(vsys)
+        profiles: list[dict] = []
+        search_roots = []
+        if vsys_el is not None:
+            search_roots.append(vsys_el)
+        shared = self._root.find("./shared")
+        if shared is not None:
+            search_roots.append(shared)
+        for root in search_roots:
+            for entry in root.findall("./log-settings/profiles/entry"):
+                name = entry.get("name", "")
+                match_list: list[dict] = []
+                for ml in entry.findall("./match-list/entry"):
+                    ml_name = ml.get("name", "")
+                    log_type = ml.findtext("log-type", default="")
+                    filter_text = ml.findtext("filter", default="")
+                    match_list.append({
+                        "name": ml_name,
+                        "log_type": log_type,
+                        "filter": filter_text,
+                    })
+                profiles.append({"name": name, "match_list": match_list})
+        return profiles
+
+    # ------------------------------------------------------------------
+    # Management interface permitted IPs
+    # ------------------------------------------------------------------
+
+    @property
+    def management_permitted_ips(self) -> list[str]:
+        """Permitted IP addresses on the management interface."""
+        ips: list[str] = []
+        for entry in self._device.findall("./deviceconfig/system/permitted-ip/entry"):
+            name = entry.get("name", "")
+            if name:
+                ips.append(name)
+        return ips
+
+    # ------------------------------------------------------------------
+    # Verify update server identity
+    # ------------------------------------------------------------------
+
+    @property
+    def verify_update_server(self) -> Optional[bool]:
+        val = self._get_text("./deviceconfig/system/server-verification")
+        if not val:
+            val = self._get_text("./deviceconfig/system/update-server/verify-update-server")
+        if val == "yes":
+            return True
+        if val == "no":
+            return False
+        return None
 
     def __repr__(self) -> str:
         return (

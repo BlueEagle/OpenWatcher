@@ -47,6 +47,18 @@
         </entry>
       </syslog>
     </log-settings>
+    <server-profile>
+      <snmp-trap>
+        <entry name="snmp-trap-profile">
+          <version><v2c/></version>
+          <server>
+            <entry name="snmp-server1">
+              <manager>192.168.100.20</manager>
+            </entry>
+          </server>
+        </entry>
+      </snmp-trap>
+    </server-profile>
     <profiles>
       <spyware>
         <entry name="strict">
@@ -99,6 +111,54 @@
           </allow>
         </entry>
       </url-filtering>
+      <virus>
+        <entry name="default-av">
+          <decoders>
+            <entry name="http">
+              <action>reset-both</action>
+              <wildfire-action>reset-both</wildfire-action>
+            </entry>
+            <entry name="smtp">
+              <action>reset-both</action>
+              <wildfire-action>reset-both</wildfire-action>
+            </entry>
+            <entry name="imap">
+              <action>alert</action>
+              <wildfire-action>alert</wildfire-action>
+            </entry>
+            <entry name="pop3">
+              <action>alert</action>
+              <wildfire-action>alert</wildfire-action>
+            </entry>
+            <entry name="ftp">
+              <action>reset-both</action>
+              <wildfire-action>reset-both</wildfire-action>
+            </entry>
+            <entry name="smb">
+              <action>reset-both</action>
+              <wildfire-action>reset-both</wildfire-action>
+            </entry>
+          </decoders>
+        </entry>
+        <entry name="weak-av">
+          <decoders>
+            <entry name="http">
+              <action>alert</action>
+              <wildfire-action>alert</wildfire-action>
+            </entry>
+          </decoders>
+        </entry>
+      </virus>
+      <data-filtering>
+        <entry name="sensitive-data">
+          <rules>
+            <entry name="credit-cards">
+              <alert-threshold>20</alert-threshold>
+              <block-threshold>0</block-threshold>
+            </entry>
+          </rules>
+        </entry>
+      </data-filtering>
     </profiles>
   </shared>
   <devices>
@@ -126,8 +186,34 @@
             <disable-telnet>yes</disable-telnet>
             <disable-icmp>no</disable-icmp>
             <disable-snmp>yes</disable-snmp>
-            <!-- SSH and HTTPS not explicitly disabled = enabled -->
           </service>
+          <update-schedule>
+            <anti-virus>
+              <recurring>
+                <hourly>
+                  <action>download-and-install</action>
+                  <at>00</at>
+                </hourly>
+              </recurring>
+            </anti-virus>
+            <threats>
+              <recurring>
+                <daily>
+                  <action>download-and-install</action>
+                  <at>03:00</at>
+                </daily>
+              </recurring>
+            </threats>
+            <wildfire>
+              <recurring>
+                <real-time/>
+              </recurring>
+            </wildfire>
+          </update-schedule>
+          <permitted-ip>
+            <entry name="10.0.0.0/24"/>
+            <entry name="192.168.1.0/24"/>
+          </permitted-ip>
         </system>
         <setting>
           <management>
@@ -138,10 +224,124 @@
               <lockout-time>30</lockout-time>
             </admin-lockout>
           </management>
+          <wildfire>
+            <cloud-server>wildfire.paloaltonetworks.com</cloud-server>
+            <file-size-limit>
+              <entry name="pe"><size-limit>16</size-limit></entry>
+              <entry name="apk"><size-limit>10</size-limit></entry>
+              <entry name="pdf"><size-limit>3072</size-limit></entry>
+            </file-size-limit>
+          </wildfire>
         </setting>
+        <high-availability>
+          <interface>
+            <ha2>
+              <session-synchronization>
+                <enabled>yes</enabled>
+              </session-synchronization>
+            </ha2>
+          </interface>
+          <group>
+            <mode><active-passive/></mode>
+            <peer-ip>10.0.0.2</peer-ip>
+            <election-option>
+              <preemptive>no</preemptive>
+            </election-option>
+            <monitoring>
+              <link-monitoring>
+                <enabled>yes</enabled>
+              </link-monitoring>
+              <path-monitoring>
+                <enabled>yes</enabled>
+              </path-monitoring>
+            </monitoring>
+            <mode>
+              <active-passive>
+                <passive-link-state>auto</passive-link-state>
+              </active-passive>
+            </mode>
+          </group>
+        </high-availability>
       </deviceconfig>
+      <network>
+        <profiles>
+          <interface-management-profile>
+            <entry name="allow-mgmt">
+              <https>yes</https>
+              <ssh>yes</ssh>
+              <permitted-ip>
+                <member>10.0.0.0/24</member>
+              </permitted-ip>
+            </entry>
+            <entry name="insecure-mgmt">
+              <http>yes</http>
+              <telnet>yes</telnet>
+              <https>yes</https>
+            </entry>
+          </interface-management-profile>
+          <zone-protection-profile>
+            <entry name="recommended">
+              <flood-protection>
+                <syn>
+                  <enable>yes</enable>
+                  <action><syn-cookies/></action>
+                  <alert-rate>20000</alert-rate>
+                  <activate-rate>25000</activate-rate>
+                  <maximal-rate>1000000</maximal-rate>
+                </syn>
+                <udp><enable>yes</enable></udp>
+                <icmp><enable>yes</enable></icmp>
+                <icmpv6><enable>yes</enable></icmpv6>
+                <other><enable>yes</enable></other>
+              </flood-protection>
+              <reconnaissance-protection>
+                <tcp-port-scan>
+                  <enabled>yes</enabled>
+                  <action><block-ip/></action>
+                </tcp-port-scan>
+                <host-sweep>
+                  <enabled>yes</enabled>
+                  <action><block/></action>
+                </host-sweep>
+                <udp-port-scan>
+                  <enabled>yes</enabled>
+                  <action><alert/></action>
+                </udp-port-scan>
+              </reconnaissance-protection>
+              <packet-based-attack-protection>
+                <tcp-drop>
+                  <spoofed-ip-address>yes</spoofed-ip-address>
+                  <mismatched-overlapping-tcp-segment>yes</mismatched-overlapping-tcp-segment>
+                </tcp-drop>
+                <ip-drop>
+                  <strict-source-routing>yes</strict-source-routing>
+                  <loose-source-routing>yes</loose-source-routing>
+                  <malformed-option>yes</malformed-option>
+                </ip-drop>
+              </packet-based-attack-protection>
+            </entry>
+            <entry name="no-protection">
+            </entry>
+          </zone-protection-profile>
+        </profiles>
+      </network>
       <vsys>
         <entry name="vsys1">
+          <zone>
+            <entry name="trust">
+              <network>
+                <zone-protection-profile>recommended</zone-protection-profile>
+              </network>
+            </entry>
+            <entry name="untrust">
+              <network>
+                <zone-protection-profile>recommended</zone-protection-profile>
+              </network>
+            </entry>
+            <entry name="dmz">
+              <network/>
+            </entry>
+          </zone>
           <rulebase>
             <security>
               <rules>
@@ -183,6 +383,19 @@
                 </entry>
               </rules>
             </security>
+            <decryption>
+              <rules>
+                <entry name="decrypt-outbound">
+                  <from><member>trust</member></from>
+                  <to><member>untrust</member></to>
+                  <source><member>any</member></source>
+                  <destination><member>any</member></destination>
+                  <action>decrypt</action>
+                  <type><ssl-forward-proxy/></type>
+                  <disabled>no</disabled>
+                </entry>
+              </rules>
+            </decryption>
           </rulebase>
         </entry>
       </vsys>
