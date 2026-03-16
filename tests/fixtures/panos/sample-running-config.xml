@@ -1,0 +1,191 @@
+<?xml version="1.0"?>
+<config version="11.0.2" urldb="paloaltonetworks" detail-version="11.0.2">
+  <mgt-config>
+    <users>
+      <entry name="admin">
+        <phash>$1$abcdef$hashedpasswordhere</phash>
+        <permissions>
+          <role-based>
+            <superuser>yes</superuser>
+          </role-based>
+        </permissions>
+      </entry>
+      <entry name="auditor">
+        <permissions>
+          <role-based>
+            <superreader>yes</superreader>
+          </role-based>
+        </permissions>
+        <authentication-profile>LDAP-Auth</authentication-profile>
+      </entry>
+    </users>
+    <password-complexity>
+      <enabled>yes</enabled>
+      <minimum-length>12</minimum-length>
+      <minimum-uppercase-letters>1</minimum-uppercase-letters>
+      <minimum-lowercase-letters>1</minimum-lowercase-letters>
+      <minimum-numeric-letters>1</minimum-numeric-letters>
+      <minimum-special-characters>1</minimum-special-characters>
+      <block-repeated-characters>3</block-repeated-characters>
+      <password-history-count>5</password-history-count>
+      <block-username-inclusion>yes</block-username-inclusion>
+    </password-complexity>
+  </mgt-config>
+  <shared>
+    <log-settings>
+      <syslog>
+        <entry name="default-syslog-profile">
+          <server>
+            <entry name="primary-syslog">
+              <server>192.168.100.10</server>
+              <transport>UDP</transport>
+              <port>514</port>
+              <format>BSD</format>
+              <facility>LOG_USER</facility>
+            </entry>
+          </server>
+        </entry>
+      </syslog>
+    </log-settings>
+    <profiles>
+      <spyware>
+        <entry name="strict">
+          <botnet-domains>
+            <sinkhole>
+              <ipv4-address>pan-sinkhole-default-ip</ipv4-address>
+              <ipv6-address>::1</ipv6-address>
+            </sinkhole>
+          </botnet-domains>
+        </entry>
+        <entry name="default">
+        </entry>
+      </spyware>
+      <vulnerability>
+        <entry name="strict">
+          <rules>
+            <entry name="simple-client-critical">
+              <action><reset-both/></action>
+              <vendor-id><member>any</member></vendor-id>
+              <severity><member>critical</member></severity>
+              <cve><member>any</member></cve>
+              <threat-name>any</threat-name>
+              <host>client</host>
+              <category>any</category>
+            </entry>
+          </rules>
+        </entry>
+      </vulnerability>
+      <wildfire-analysis>
+        <entry name="default">
+          <rules>
+            <entry name="default">
+              <analysis>public-cloud</analysis>
+              <direction>both</direction>
+              <application><member>any</member></application>
+              <file-type><member>any</member></file-type>
+            </entry>
+          </rules>
+        </entry>
+      </wildfire-analysis>
+      <url-filtering>
+        <entry name="default">
+          <block>
+            <member>malware</member>
+            <member>phishing</member>
+            <member>command-and-control</member>
+          </block>
+          <allow>
+            <member>business-and-economy</member>
+          </allow>
+        </entry>
+      </url-filtering>
+    </profiles>
+  </shared>
+  <devices>
+    <entry name="localhost.localdomain">
+      <deviceconfig>
+        <system>
+          <hostname>fw01-lab</hostname>
+          <domain>example.com</domain>
+          <ntp-servers>
+            <primary-ntp-server>
+              <ntp-server-address>time.cloudflare.com</ntp-server-address>
+            </primary-ntp-server>
+            <secondary-ntp-server>
+              <ntp-server-address>time.google.com</ntp-server-address>
+            </secondary-ntp-server>
+          </ntp-servers>
+          <dns-setting>
+            <servers>
+              <primary>1.1.1.1</primary>
+              <secondary>8.8.8.8</secondary>
+            </servers>
+          </dns-setting>
+          <service>
+            <disable-http>yes</disable-http>
+            <disable-telnet>yes</disable-telnet>
+            <disable-icmp>no</disable-icmp>
+            <disable-snmp>yes</disable-snmp>
+            <!-- SSH and HTTPS not explicitly disabled = enabled -->
+          </service>
+        </system>
+        <setting>
+          <management>
+            <idle-timeout>10</idle-timeout>
+            <login-banner>UNAUTHORIZED ACCESS IS PROHIBITED. All activity is monitored and logged.</login-banner>
+            <admin-lockout>
+              <failed-attempts>5</failed-attempts>
+              <lockout-time>30</lockout-time>
+            </admin-lockout>
+          </management>
+        </setting>
+      </deviceconfig>
+      <vsys>
+        <entry name="vsys1">
+          <rulebase>
+            <security>
+              <rules>
+                <entry name="allow-outbound-web">
+                  <from><member>trust</member></from>
+                  <to><member>untrust</member></to>
+                  <source><member>10.0.0.0/8</member></source>
+                  <destination><member>any</member></destination>
+                  <application>
+                    <member>ssl</member>
+                    <member>web-browsing</member>
+                  </application>
+                  <service><member>application-default</member></service>
+                  <action>allow</action>
+                  <disabled>no</disabled>
+                  <profile-setting>
+                    <group><member>best-practice</member></group>
+                  </profile-setting>
+                </entry>
+                <entry name="any-any-permit">
+                  <from><member>any</member></from>
+                  <to><member>any</member></to>
+                  <source><member>any</member></source>
+                  <destination><member>any</member></destination>
+                  <application><member>any</member></application>
+                  <service><member>any</member></service>
+                  <action>allow</action>
+                  <disabled>no</disabled>
+                </entry>
+                <entry name="block-all-disabled">
+                  <from><member>any</member></from>
+                  <to><member>any</member></to>
+                  <source><member>any</member></source>
+                  <destination><member>any</member></destination>
+                  <application><member>any</member></application>
+                  <service><member>any</member></service>
+                  <action>allow</action>
+                  <disabled>yes</disabled>
+                </entry>
+              </rules>
+            </security>
+          </rulebase>
+        </entry>
+      </vsys>
+    </entry>
+  </devices>
+</config>
