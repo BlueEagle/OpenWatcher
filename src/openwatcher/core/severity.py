@@ -48,6 +48,14 @@ class RunStatus(str, Enum):
     FAILED = "failed"
 
 
+class ControlStatus(str, Enum):
+    """Outcome of evaluating a single control."""
+    PASS = "pass"
+    FAIL = "fail"
+    ERROR = "error"
+    NOT_ASSESSED = "not_assessed"
+
+
 class BenchmarkFramework(str, Enum):
     """The originating standard or framework for a benchmark."""
     CIS = "CIS"

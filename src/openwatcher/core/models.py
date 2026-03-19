@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
-from .severity import BenchmarkFramework, FindingStatus, RunStatus, Severity
+from .severity import (
+    BenchmarkFramework,
+    ControlStatus,
+    FindingStatus,
+    RunStatus,
+    Severity,
+)
 
 
 def _now() -> datetime:
@@ -44,9 +50,14 @@ class Control:
     title: str
     description: str = ""          # full text of the requirement
     section: str = ""              # top-level grouping, e.g. "Management Plane"
+    subsection: str = ""           # finer grouping, e.g. "General Settings"
     level: str = ""                # native benchmark tier: "L1", "L2", "CAT I", "CAT II"
+    assessment_status: str = ""    # "Automated" or "Manual"
     rationale: str = ""            # why this control matters
     remediation: str = ""          # how to fix a failure
+    audit: str = ""                # manual audit procedure
+    impact: str = ""               # operational impact of applying control
+    default_value: str = ""        # vendor default setting
 
 
 @dataclass
@@ -93,3 +104,67 @@ class Run:
     status: RunStatus = field(default=RunStatus.RUNNING)
     finding_count: int = 0
     error: Optional[str] = None    # populated if the run failed with an exception
+
+
+@dataclass
+class ControlResult:
+    """Result of evaluating a single control — pass or fail with optional finding."""
+    control: Control
+    status: ControlStatus
+    finding: Optional[Finding] = None
+
+
+@dataclass
+class BenchmarkRunResult:
+    """Complete results of a benchmark run, suitable for report generation.
+
+    Captures both passes and failures so reports can show every control.
+    """
+    benchmark: Benchmark
+    target: str
+    started_at: datetime
+    completed_at: datetime
+    control_results: list[ControlResult] = field(default_factory=list)
+
+    @property
+    def total(self) -> int:
+        return len(self.control_results)
+
+    @property
+    def passed(self) -> int:
+        return sum(1 for cr in self.control_results if cr.status == ControlStatus.PASS)
+
+    @property
+    def failed(self) -> int:
+        return sum(1 for cr in self.control_results if cr.status == ControlStatus.FAIL)
+
+    @property
+    def not_assessed(self) -> int:
+        return sum(1 for cr in self.control_results if cr.status == ControlStatus.NOT_ASSESSED)
+
+    @property
+    def errored(self) -> int:
+        return sum(1 for cr in self.control_results if cr.status == ControlStatus.ERROR)
+
+    @property
+    def pass_rate(self) -> float:
+        """Compliance rate as percentage, excluding not-assessed controls."""
+        assessed = self.total - self.not_assessed
+        if assessed == 0:
+            return 0.0
+        return self.passed / assessed * 100
+
+    def by_section(self) -> dict[str, list[ControlResult]]:
+        """Group results by section name, preserving insertion order."""
+        sections: dict[str, list[ControlResult]] = {}
+        for cr in self.control_results:
+            sections.setdefault(cr.control.section, []).append(cr)
+        return sections
+
+    def failed_by_severity(self) -> dict[Severity, list[ControlResult]]:
+        """Group failed results by severity (highest first)."""
+        by_sev: dict[Severity, list[ControlResult]] = {}
+        for cr in self.control_results:
+            if cr.status == ControlStatus.FAIL and cr.finding:
+                by_sev.setdefault(cr.finding.severity, []).append(cr)
+        return dict(sorted(by_sev.items(), key=lambda x: x[0], reverse=True))

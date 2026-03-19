@@ -1,13 +1,29 @@
-from .models import Benchmark, Control, Finding, Run
-from .severity import BenchmarkFramework, FindingStatus, RunStatus, Severity
+from .models import (
+    Benchmark,
+    BenchmarkRunResult,
+    Control,
+    ControlResult,
+    Finding,
+    Run,
+)
+from .severity import (
+    BenchmarkFramework,
+    ControlStatus,
+    FindingStatus,
+    RunStatus,
+    Severity,
+)
 
 __all__ = [
     "Benchmark",
-    "Control",
-    "Finding",
-    "Run",
     "BenchmarkFramework",
+    "BenchmarkRunResult",
+    "Control",
+    "ControlResult",
+    "ControlStatus",
+    "Finding",
     "FindingStatus",
+    "Run",
     "RunStatus",
     "Severity",
 ]
