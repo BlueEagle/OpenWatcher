@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 
+
 # ---------------------------------------------------------------------------
 # Module registry
 # ---------------------------------------------------------------------------
@@ -73,6 +74,51 @@ _MODULES: dict[str, callable] = {
 
 
 # ---------------------------------------------------------------------------
+# Interactive prompt helpers  (defined after _MODULES so they can reference it)
+# ---------------------------------------------------------------------------
+
+def _prompt_module() -> str:
+    """Interactively prompt the user to choose a module from the registry."""
+    print("\nNo module specified. Please select the assessment module to run.")
+    names = sorted(_MODULES)
+    print("\nAvailable modules:")
+    for i, name in enumerate(names, 1):
+        print(f"  [{i}] {name}")
+    print()
+    while True:
+        raw = input("Select a module (number or name): ").strip()
+        if not raw:
+            continue
+        # Accept a numeric shortcut
+        if raw.isdigit():
+            idx = int(raw) - 1
+            if 0 <= idx < len(names):
+                return names[idx]
+            print(f"  Please enter a number between 1 and {len(names)}.")
+            continue
+        if raw in _MODULES:
+            return raw
+        print(f"  Unknown module '{raw}'. Valid choices: {', '.join(names)}")
+
+
+def _prompt_target() -> Path:
+    """Interactively prompt the user for a target file path."""
+    print("\nNo target specified. Please provide the path to the config file to assess.")
+    cwd = Path.cwd()
+    print(f"Current directory: {cwd}")
+    while True:
+        raw = input("Target file path: ").strip()
+        if not raw:
+            continue
+        path = Path(raw).expanduser()
+        if not path.is_absolute():
+            path = cwd / path
+        if path.exists():
+            return path
+        print(f"  File not found: {path}")
+
+
+# ---------------------------------------------------------------------------
 # CLI definition
 # ---------------------------------------------------------------------------
 
@@ -110,16 +156,16 @@ examples:
     )
     run_parser.add_argument(
         "--module", "-m",
-        required=True,
+        default=None,
         metavar="MODULE",
-        help="Dotted module ID to run (e.g. panos.cis_benchmark).",
+        help="Dotted module ID to run (e.g. panos.cis_benchmark). Prompted if omitted.",
     )
     run_parser.add_argument(
         "--target", "-t",
-        required=True,
+        default=None,
         type=Path,
         metavar="PATH",
-        help="Path to the resource to assess (config export, directory, etc.).",
+        help="Path to the resource to assess (config export, directory, etc.). Prompted if omitted.",
     )
     run_parser.add_argument(
         "--format", "-f",
@@ -170,8 +216,15 @@ def main() -> None:
         sys.exit(0)
 
     if args.command == "run":
-        module_id: str = args.module
-        if module_id not in _MODULES:
+        # ── Module ───────────────────────────────────────────────────────────
+        module_id: str | None = args.module
+        if module_id is None:
+            try:
+                module_id = _prompt_module()
+            except (KeyboardInterrupt, EOFError):
+                print()
+                sys.exit(0)
+        elif module_id not in _MODULES:
             known = ", ".join(sorted(_MODULES))
             print(
                 f"Error: unknown module '{module_id}'. Known modules: {known}",
@@ -179,8 +232,15 @@ def main() -> None:
             )
             sys.exit(1)
 
-        target: Path = args.target
-        if not target.exists():
+        # ── Target ───────────────────────────────────────────────────────────
+        target: Path | None = args.target
+        if target is None:
+            try:
+                target = _prompt_target()
+            except (KeyboardInterrupt, EOFError):
+                print()
+                sys.exit(0)
+        elif not target.exists():
             print(f"Error: target not found: {target}", file=sys.stderr)
             sys.exit(1)
 
