@@ -4,9 +4,16 @@ Entry point for the `openwatcher` executable installed by pip.
 
 Usage::
 
+    # Auto-generates <target-stem>_<module>_report.md in the current directory
     openwatcher run --module panos.cis_benchmark --target running-config.xml
+
+    # Write to a specific file
     openwatcher run --module panos.cis_benchmark --target running-config.xml \\
-        --format executive --output report.md
+        --format executive --output exec-report.md
+
+    # Print to stdout instead of writing a file
+    openwatcher run --module panos.cis_benchmark --target running-config.xml \\
+        --output none
 
 Modules are identified by dotted name (e.g. ``panos.cis_benchmark``).  When a
 module ships an example script the CLI delegates to the module's native runner
@@ -41,8 +48,11 @@ def _run_panos_cis_benchmark(target: Path, args: argparse.Namespace) -> int:
     else:
         report = gen.full_report()
 
-    output_path: Path | None = getattr(args, "output", None)
-    if output_path:
+    output_path: Path | None = getattr(args, "_resolved_output", None)
+    if output_path is None:
+        # stdout
+        print(report)
+    else:
         output_path.write_text(report, encoding="utf-8")
         passed = sum(1 for cr in result.control_results if cr.status.value == "pass")
         failed = sum(1 for cr in result.control_results if cr.status.value == "fail")
@@ -52,8 +62,6 @@ def _run_panos_cis_benchmark(target: Path, args: argparse.Namespace) -> int:
             f"({passed} passed, {failed} failed out of {total} checks)",
             file=sys.stderr,
         )
-    else:
-        print(report)
 
     failed_count = sum(1 for cr in result.control_results if cr.status.value == "fail")
     return 1 if failed_count else 0
@@ -88,9 +96,16 @@ available modules:
   {chr(10).join(f"  {m}" for m in sorted(_MODULES))}
 
 examples:
+  # auto-generates running-config_panos_cis_benchmark_report.md in cwd
   openwatcher run --module panos.cis_benchmark --target running-config.xml
+
+  # write to a specific file
   openwatcher run --module panos.cis_benchmark --target running-config.xml \\
       --format executive --output exec-report.md
+
+  # print to stdout instead of writing a file
+  openwatcher run --module panos.cis_benchmark --target running-config.xml \\
+      --output none
 """,
     )
     run_parser.add_argument(
@@ -118,10 +133,13 @@ examples:
     )
     run_parser.add_argument(
         "--output", "-o",
-        type=Path,
         default=None,
-        metavar="FILE",
-        help="Write report to FILE instead of stdout.",
+        metavar="FILE|none",
+        help=(
+            "Where to write the Markdown report. "
+            "Omit to auto-generate a filename based on the target and module. "
+            "Pass 'none' to print to stdout instead."
+        ),
     )
 
     # ── modules ──────────────────────────────────────────────────────────────
@@ -165,6 +183,19 @@ def main() -> None:
         if not target.exists():
             print(f"Error: target not found: {target}", file=sys.stderr)
             sys.exit(1)
+
+        # Resolve output path:
+        #   --output none  → stdout (None)
+        #   --output <path> → that path
+        #   omitted         → auto-generate from target stem + module id
+        raw_output: str | None = args.output
+        if raw_output is None:
+            slug = module_id.replace(".", "_")
+            args._resolved_output = Path(f"{target.stem}_{slug}_report.md")
+        elif raw_output.lower() == "none":
+            args._resolved_output = None
+        else:
+            args._resolved_output = Path(raw_output)
 
         sys.exit(_MODULES[module_id](target, args))
 

@@ -53,16 +53,22 @@ for step-by-step instructions on getting the config file from your firewall.
 # Install (once, from repo root)
 pip install -e ".[dev]"
 
-# Run the assessment — prints a full report to stdout
+# Run the assessment — auto-generates running-config_panos_cis_benchmark_report.md in cwd
 openwatcher run \
   --module panos.cis_benchmark \
   --target /path/to/running-config.xml
 
-# Write the report to a file instead
+# Write the report to a specific file
 openwatcher run \
   --module panos.cis_benchmark \
   --target /path/to/running-config.xml \
   --output ~/Downloads/panos_report.md
+
+# Print to stdout instead of writing a file
+openwatcher run \
+  --module panos.cis_benchmark \
+  --target /path/to/running-config.xml \
+  --output none
 
 # Choose a report format
 openwatcher run \
@@ -71,6 +77,14 @@ openwatcher run \
   --format executive \
   --output exec-report.md
 ```
+
+#### `--output` behaviour
+
+| Value | Result |
+|-------|--------|
+| omitted (default) | Auto-generates `<target-stem>_<module>_report.md` in the current directory |
+| `<path>` | Writes report to that file |
+| `none` | Prints report to stdout |
 
 #### `--format` options
 
