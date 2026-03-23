@@ -21,6 +21,68 @@ The LLM layer never replaces deterministic checks. It augments them — acting a
 
 ---
 
+## Quickstart
+
+```bash
+# Clone and install (installs the openwatcher executable)
+git clone https://github.com/OpenWatcher/OpenWatcher.git
+cd OpenWatcher
+pip install -e ".[dev]"
+
+# Run an assessment — prompts for module and target if not provided
+openwatcher run
+
+# Or pass everything directly
+openwatcher run --module panos.cis_benchmark --target /path/to/running-config.xml
+
+# Report is auto-generated as <target-stem>_<module>_report.md in cwd.
+# Use --output to choose a path, or --output none to print to stdout.
+```
+
+### Shell completion (optional but recommended)
+
+```bash
+# zsh — add to ~/.zshrc
+eval "$(openwatcher completion zsh)"
+
+# bash — add to ~/.bashrc
+eval "$(openwatcher completion bash)"
+```
+
+### Available commands
+
+| Command | Description |
+|---------|-------------|
+| `openwatcher run` | Run an assessment module against a target |
+| `openwatcher modules` | List all available assessment modules |
+| `openwatcher completion [bash\|zsh]` | Print a shell completion script |
+
+### `openwatcher run` options
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--module`, `-m` | prompted | Dotted module ID (e.g. `panos.cis_benchmark`) |
+| `--target`, `-t` | prompted | Path to the resource to assess |
+| `--format`, `-f` | `full` | Report format: `executive`, `admin`, or `full` |
+| `--output`, `-o` | auto | Output file path, or `none` to print to stdout |
+
+When `--module` or `--target` are omitted, the CLI will prompt interactively.
+The module prompt lists all available modules by number. The target prompt
+shows your current directory and supports **Tab completion** for file paths.
+
+---
+
+## Available Modules
+
+| Module ID | Description | Benchmark |
+|-----------|-------------|-----------|
+| `panos.cis_benchmark` | PAN-OS firewall configuration assessment | CIS Palo Alto Firewall 11 v1.2.0 |
+
+See [docs/modules/panos-cis-benchmark.md](docs/modules/panos-cis-benchmark.md) for full usage,
+parser reference, and the standalone audit example script.
+
+---
+
 ## Architecture Principles
 
 | Principle | Description |
@@ -32,13 +94,14 @@ The LLM layer never replaces deterministic checks. It augments them — acting a
 
 ---
 
-## Phase 1 Goals
+## Phase 1 Status
 
-- [ ] Core module structure and agent runtime scaffolding
-- [ ] Initial assessment modules: open ports, TLS/cert expiry, exposed credentials in configs, stale SSH keys
+- [x] Core module structure and agent runtime scaffolding
+- [x] CLI entrypoint (`openwatcher run`) with interactive prompts and shell completion
+- [x] PAN-OS CIS Benchmark module — 36+ checks across all 8 CIS sections, Markdown report output
+- [ ] Additional assessment modules (open ports, TLS/cert expiry, stale SSH keys)
 - [ ] Local Ollama integration for finding summarization and triage
 - [ ] SQLite-backed state store for tracking findings across runs
-- [ ] CLI entrypoint (`openwatcher run`)
 - [ ] YAML-based configuration for module selection and targets
 - [ ] Docker deployment target
 
@@ -63,10 +126,18 @@ The LLM layer never replaces deterministic checks. It augments them — acting a
 ```
 openwatcher/
 ├── src/openwatcher/
-│   ├── agent/       # Agent runtime and orchestration
-│   ├── llm/         # LLM integration layer (Ollama)
-│   └── modules/     # Assessment modules (ASM, hygiene, posture)
+│   ├── cli.py         # openwatcher executable entry point
+│   ├── agent/         # Agent runtime and orchestration
+│   ├── core/          # Data models and severity definitions
+│   ├── llm/           # LLM integration layer (Ollama)
+│   ├── modules/       # Assessment modules
+│   │   └── panos/     # PAN-OS CIS Benchmark module
+│   └── reporting/     # Report generators (Markdown)
+├── benchmarks/        # Benchmark YAML definitions
+├── examples/          # Standalone usage examples
 ├── docs/
+│   ├── modules/       # Per-module documentation
+│   ├── guides/        # How-to guides (config export, etc.)
 │   ├── architecture.md
 │   └── roadmap.md
 ├── tests/
