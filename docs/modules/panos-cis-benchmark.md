@@ -108,6 +108,73 @@ for profile in config.wildfire_profiles():
 
 ---
 
+## Standalone Audit Example
+
+[`examples/panos_cis_audit.py`](../../examples/panos_cis_audit.py) is a
+self-contained script that runs a curated set of checks against a config export
+and writes a Markdown report to `~/Downloads/panos_report.md`.
+
+**Controls covered (33 checks across all 8 CIS sections):**
+
+| CIS ID | Title | Section | Severity | Check Type |
+|--------|-------|---------|----------|------------|
+| 1.1.1.1 | Syslog logging configured | Device Setup | HIGH | Scalar |
+| 1.1.2 | Login banner configured | Device Setup | LOW | Scalar |
+| 1.2.3 (HTTP) | HTTP management interface disabled | Device Setup | HIGH | Scalar |
+| 1.2.3 (Telnet) | Telnet management interface disabled | Device Setup | HIGH | Scalar |
+| 1.3.1 | Password complexity enabled | Device Setup | HIGH | Scalar |
+| 1.3.2 | Minimum password length >= 12 | Device Setup | HIGH | Scalar |
+| 1.3.3 | Minimum uppercase letters >= 1 | Device Setup | MEDIUM | Scalar |
+| 1.3.4 | Minimum lowercase letters >= 1 | Device Setup | MEDIUM | Scalar |
+| 1.3.5 | Minimum numeric characters >= 1 | Device Setup | MEDIUM | Scalar |
+| 1.3.6 | Minimum special characters >= 1 | Device Setup | MEDIUM | Scalar |
+| 1.3.9 | Password history >= 24 | Device Setup | MEDIUM | Scalar |
+| 1.4.1 | Admin idle timeout <= 10 min | Device Setup | MEDIUM | Scalar |
+| 1.4.2 | Admin lockout: 1–5 failed attempts | Device Setup | HIGH | Scalar |
+| 1.4.2 | Admin lockout duration >= 30 min | Device Setup | HIGH | Scalar |
+| 1.6.2 | Primary NTP server configured | Device Setup | MEDIUM | Scalar |
+| 1.6.2 | Secondary NTP server configured | Device Setup | LOW | Scalar |
+| 2.2 | WMI probing disabled | User Identification | HIGH | Scalar |
+| 2.3 | Admin account inventory | User Identification | INFO | Per-admin |
+| 3.1 | HA configured with session sync | High Availability | MEDIUM | Scalar |
+| 3.2 | HA link or path monitoring enabled | High Availability | MEDIUM | Scalar |
+| 3.3 | HA passive link state / preemptive | High Availability | MEDIUM | Scalar |
+| 4.1 | AV update: hourly, download-and-install | Dynamic Updates | HIGH/MEDIUM | Scalar ×2 |
+| 4.2 | App+Threats update: daily or shorter | Dynamic Updates | HIGH | Scalar |
+| 5.2 | WildFire analysis target per profile | WildFire | HIGH | Per-profile rule |
+| 5.3 | WildFire decrypted content forwarding | WildFire | HIGH | Scalar |
+| 5.6 | WildFire update schedule: real-time | WildFire | HIGH | Scalar |
+| 6.1 | AV decoder actions (reset-both) | Security Profiles | HIGH | Per-AV-profile |
+| 6.4 | DNS sinkholing on anti-spyware profiles | Security Profiles | HIGH | Per-profile |
+| 6.9 | URL Filtering blocks required categories | Security Profiles | HIGH | Per-profile |
+| 6.15 | Zone Protection Profile assigned to zone | Security Profiles | HIGH | Per-zone |
+| 7.1 | No allow rules with application=any | Security Policies | HIGH | Per-rule |
+| 7.2 | No allow rules with service=any | Security Policies | HIGH | Per-rule |
+| 7.x | No any/any/allow rules | Security Policies | HIGH | Per-rule |
+| 7.x | All allow rules have a security profile | Security Policies | MEDIUM | Per-rule |
+| 8.1 | SSL Forward Proxy policy configured | Decryption | HIGH | Scalar |
+| 8.2 | SSL Inbound Inspection policy configured | Decryption | MEDIUM | Scalar |
+
+**Usage:**
+
+```bash
+# Install the package first (from repo root)
+pip install -e ".[dev]"
+
+# Run against your config export
+python examples/panos_cis_audit.py /path/to/running-config.xml
+```
+
+The script accepts the config path as a positional argument. If omitted, it
+falls back to `../merged-running-config.xml` relative to the current working
+directory.
+
+**Output format:** The Markdown report contains an executive summary table
+(total checks, pass/fail counts by severity) followed by per-family sections
+with a finding table and remediation steps for every failing control.
+
+---
+
 ## Parser Reference
 
 All methods are on `PANOSConfig`. Instantiate with `PANOSConfig.from_file(path)`.
