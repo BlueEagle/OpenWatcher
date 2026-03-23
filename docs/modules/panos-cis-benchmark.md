@@ -37,7 +37,8 @@ own rules -- use the parser directly.
 
 - Python >= 3.11
 - A PAN-OS running configuration export (`running-config.xml`)
-- OpenWatcher installed: `pip install -e ".[dev]"` from the repo root
+- OpenWatcher installed: `pip install -e ".[dev]"` from the repo root — this
+  also installs the `openwatcher` executable on your PATH
 
 See [docs/guides/exporting-panos-config.md](../guides/exporting-panos-config.md)
 for step-by-step instructions on getting the config file from your firewall.
@@ -46,12 +47,43 @@ for step-by-step instructions on getting the config file from your firewall.
 
 ## Quickstart
 
-### Run the CIS benchmark (Phase 1 CLI -- coming soon)
+### Run the CIS benchmark
 
 ```bash
+# Install (once, from repo root)
+pip install -e ".[dev]"
+
+# Run the assessment — prints a full report to stdout
 openwatcher run \
   --module panos.cis_benchmark \
   --target /path/to/running-config.xml
+
+# Write the report to a file instead
+openwatcher run \
+  --module panos.cis_benchmark \
+  --target /path/to/running-config.xml \
+  --output ~/Downloads/panos_report.md
+
+# Choose a report format
+openwatcher run \
+  --module panos.cis_benchmark \
+  --target /path/to/running-config.xml \
+  --format executive \
+  --output exec-report.md
+```
+
+#### `--format` options
+
+| Value | Audience | Contents |
+|-------|----------|----------|
+| `full` (default) | Both | Executive summary + per-control admin detail |
+| `executive` | Auditors / management | Compliance summary, section pass rates, severity table |
+| `admin` | Firewall admins | Failing controls only, with evidence and step-by-step remediation |
+
+#### List available modules
+
+```bash
+openwatcher modules
 ```
 
 ### Use the parser directly (available now)
@@ -111,10 +143,13 @@ for profile in config.wildfire_profiles():
 ## Standalone Audit Example
 
 [`examples/panos_cis_audit.py`](../../examples/panos_cis_audit.py) is a
-self-contained script that runs a curated set of checks against a config export
-and writes a Markdown report to `~/Downloads/panos_report.md`.
+self-contained script that demonstrates using the parser APIs directly to build
+a custom check set and write a Markdown report. It is useful when you want to
+run a specific subset of controls, add your own logic, or build on the parser
+without going through the module interface.
 
-**Controls covered (33 checks across all 8 CIS sections):**
+For running the full benchmark, prefer `openwatcher run` (see [Quickstart](#quickstart) above).
+The example script covers a representative cross-section of 36 checks:
 
 | CIS ID | Title | Section | Severity | Check Type |
 |--------|-------|---------|----------|------------|
@@ -161,7 +196,7 @@ and writes a Markdown report to `~/Downloads/panos_report.md`.
 # Install the package first (from repo root)
 pip install -e ".[dev]"
 
-# Run against your config export
+# Run the example script directly (customization-friendly alternative to the CLI)
 python examples/panos_cis_audit.py /path/to/running-config.xml
 ```
 
